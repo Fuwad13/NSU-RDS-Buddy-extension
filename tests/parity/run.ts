@@ -109,20 +109,22 @@ const scenarios: [PageName, Step[]][] = [
   ["empty", []],
 ];
 
-async function settle(page: Page, minimumMs: number) {
-  await page.waitForTimeout(minimumMs);
-  await page.evaluate(async (stableFrames) => {
-    const canvas = document.querySelector<HTMLCanvasElement>("#cgpa-chart");
-    if (!canvas) return;
-    let previous = "";
-    for (let unchanged = 0; unchanged < stableFrames;) {
-      await new Promise(requestAnimationFrame);
-      const current = canvas.toDataURL();
-      unchanged = current === previous ? unchanged + 1 : 0;
-      previous = current;
-    }
-  }, STABLE_FRAMES);
-}
+const settle = (page: Page, minimumMs: number) =>
+  page.evaluate(
+    async ([minimum, stableFrames]) => {
+      const start = performance.now();
+      let previous = "";
+      let unchanged = 0;
+      while (unchanged < stableFrames || performance.now() - start < minimum) {
+        await new Promise(requestAnimationFrame);
+        const canvas = document.querySelector<HTMLCanvasElement>("#cgpa-chart");
+        const current = canvas?.toDataURL() ?? "";
+        unchanged = current === previous ? unchanged + 1 : 0;
+        previous = current;
+      }
+    },
+    [minimumMs, STABLE_FRAMES] as const,
+  );
 
 const capture = (page: Page) =>
   page.evaluate(() => {

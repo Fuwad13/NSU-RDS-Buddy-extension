@@ -1,55 +1,9 @@
-/* style.css */
-#whatif-panel {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  background: white;
-  border: 1px solid #ccc;
-  padding: 15px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-  border-radius: 5px;
-  z-index: 10000;
-  max-width: 350px;
-  font-family: Arial, sans-serif;
-}
-
-#whatif-panel h3 {
-  margin-top: 0;
-  border-bottom: 1px solid #eee;
-  padding-bottom: 10px;
-}
-
-#course-inputs div {
-  margin-bottom: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-#add-course {
-  width: 100%;
-  margin: 10px 0;
-  padding: 5px;
-  background: #f0f0f0;
-  border: 1px solid #ddd;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-#whatif-result {
-  font-weight: bold;
-  font-size: 1.2em;
-}
-
-/* hide when toggled */
-.hidden { display: none; }
-
 /* Popup styles */
 body {
   width: 320px;
   padding: 0;
   margin: 0;
-  font-family: 'Segoe UI', Arial, sans-serif;
+  font-family: "Segoe UI", Arial, sans-serif;
   background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
   color: #ffffff;
   line-height: 1.4;
@@ -229,7 +183,11 @@ button:hover {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(255,255,255,0.15), rgba(255,255,255,0.05));
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.15),
+    rgba(255, 255, 255, 0.05)
+  );
   color: #fff;
   transition: all 0.2s ease;
 }
@@ -325,18 +283,22 @@ button:hover {
 }
 
 .thank-you-message {
-  background: linear-gradient(to right, rgba(67,206,162,0.2), rgba(24,90,157,0.2));
+  background: linear-gradient(
+    to right,
+    rgba(67, 206, 162, 0.2),
+    rgba(24, 90, 157, 0.2)
+  );
   padding: 7px 10px;
   border-radius: 6px;
   margin: 5px 0 6px;
-  border: 1px solid rgba(255,255,255,0.1);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   text-align: center;
 }
 
 .thank-you-message p {
   margin: 0 !important;
   font-size: 0.95em !important;
-  color: rgba(255,255,255,0.95);
+  color: rgba(255, 255, 255, 0.95);
   line-height: 1.5;
 }
 

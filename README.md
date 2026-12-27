@@ -2,7 +2,7 @@
 
 A Chrome extension that enhances the North South University (NSU) RDS portal with additional features to help students manage their academic records, analyze performance trends, and plan for future semesters.
 
-![NSU RDS Buddy Extension](icons/gpa128.png)
+![NSU RDS Buddy Extension](public/icons/gpa128.png)
 
 ## Screenshots
 
@@ -51,11 +51,14 @@ A multi-tab analytics panel with seven different views of your academic data. Th
 
 ### Manual Installation (Developer Mode)
 
+The repository folder can't be loaded directly; build the extension first. You need [Node.js](https://nodejs.org/) 22.18 or newer.
+
 1. Download or clone this repository
-2. Open Chrome and go to `chrome://extensions/`
-3. Enable "Developer mode" in the top right corner
-4. Click "Load unpacked" and select the downloaded folder
-5. The extension is now installed and will activate on the NSU RDS portal
+2. In the repository folder, run `npm install && npm run build`
+3. Open Chrome and go to `chrome://extensions/`
+4. Enable "Developer mode" in the top right corner
+5. Click "Load unpacked" and select the `.output/chrome-mv3` folder
+6. The extension is now installed and will activate on the NSU RDS portal
 
 ## Usage
 
@@ -92,19 +95,54 @@ This extension:
 
 ### Technologies Used
 
-- JavaScript
-- HTML/CSS
-- Chart.js for data visualization
-- Chrome Extension APIs
+- [TypeScript](https://www.typescriptlang.org/)
+- [WXT](https://wxt.dev/) for building the extension
+- [Chart.js](https://www.chartjs.org/) for data visualization
+- [Vitest](https://vitest.dev/) for unit tests and [Playwright](https://playwright.dev/) for the parity test
+- ESLint and Prettier
 
 ### Project Structure
 
-- `manifest.json`: Extension configuration
-- `content-script.js`: Main functionality that runs on the RDS page
-- `popup.html`/`popup.js`: Extension popup interface
-- `styles/`: CSS stylesheets
-- `libs/`: Third-party libraries
-- `icons/`: Extension icons
+```text
+src/
+  entrypoints/
+    grades.content/   content script that runs on the RDS grade history page
+    popup/            extension popup
+  core/               grade, CGPA and semester calculations (no DOM)
+  rds/                parser for the RDS page
+  features/
+    what-if/          What-If CGPA Calculator
+    insights/         Academic Performance Insights charts
+public/icons/         extension icons
+tests/
+  fixtures/           made-up RDS pages
+  unit/               unit tests
+  parity/             browser comparison with the original extension
+wxt.config.ts         build configuration and manifest
+```
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start a development browser that reloads on changes |
+| `npm run build` | Build the extension into `.output/chrome-mv3` |
+| `npm run zip` | Build and package the extension as a zip file |
+| `npm run check` | Type-check, lint, check formatting, run unit tests and build |
+| `npm run parity` | Compare the build with the original extension in a real browser |
+
+### Parity Test
+
+`npm run parity` loads the original JavaScript extension and the current build in Chromium, performs the same steps in both, and fails if the page, charts, console output, popup or manifest differ. It takes a few minutes and runs locally only.
+
+Set it up once, in a Bash shell:
+
+```bash
+npx playwright install chromium
+mkdir .baseline && git archive 35fcf14 | tar -x -C .baseline
+```
+
+To use a Chromium already on your machine, set `CHROMIUM_PATH`. Regular Google Chrome won't work, because it no longer loads unpacked extensions from the command line.
 
 ## Contributing
 

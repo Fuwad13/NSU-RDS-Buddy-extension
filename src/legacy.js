@@ -1,19 +1,20 @@
 import Chart from "chart.js/auto";
+import { cloneCourses } from "./core/courses";
+import { calculateCgpa, calculateSemesterTrend } from "./core/gpa";
+import { GRADE_COLORS, GRADE_POINTS } from "./core/grades";
+import {
+  fillMissingSemesters,
+  sortCourses,
+  sortSemesterKeys,
+} from "./core/semesters";
+import {
+  calculateCreditLoad,
+  calculateFacultyStats,
+  calculateGradeDistribution,
+} from "./core/stats";
 export function runLegacy() {
 (() => {
   if (document.getElementById("whatif-panel")) return;
-
-  // ===== Constants =====
-  const gradeMap = {
-    A: 4.0, "A-": 3.7,
-    "B+": 3.3, B: 3.0, "B-": 2.7,
-    "C+": 2.3, C: 2.0, "C-": 1.7,
-    "D+": 1.3, D: 1.0,
-    F: 0.0,
-    W: null, // not counted
-    I: null, // not counted
-    X: null, // not counted
-  };
 
   // ===== Parser (header-based — robust to extra summary tables) =====
   const root = document.querySelector(".hist-grades");
@@ -110,33 +111,7 @@ export function runLegacy() {
     };
   });
 
-  // Sort courses chronologically (oldest semester first)
-  function getSemesterOrder(semesterName) {
-    if (!semesterName) return 5;
-    const lowerSemester = semesterName.toLowerCase();
-    if (lowerSemester.includes("spring")) return 1;
-    if (lowerSemester.includes("summer")) return 2;
-    if (lowerSemester.includes("fall")) return 3;
-    if (lowerSemester.includes("intersession")) return 4;
-    return 5;
-  }
-
-  // Fill missing semester/year data first
-  semesterCourses.forEach((course, index) => {
-    if (index > 0) {
-      const prevCourse = semesterCourses[index - 1];
-      if (!course.semester) course.semester = prevCourse.semester;
-      if (!course.year) course.year = prevCourse.year;
-    }
-  });
-
-  semesterCourses.sort((a, b) => {
-    if (!a.year || !b.year) return 0;
-    if (!a.semester || !b.semester) return 0;
-    const yearDiff = parseInt(a.year) - parseInt(b.year);
-    if (yearDiff !== 0) return yearDiff;
-    return getSemesterOrder(a.semester) - getSemesterOrder(b.semester);
-  });
+  semesterCourses = sortCourses(fillMissingSemesters(semesterCourses));
 
   if (semesterCourses.length === 0) {
     console.warn("[NSU RDS Buddy] No semester courses parsed; nothing to render.");
@@ -310,59 +285,9 @@ export function runLegacy() {
   }
 
   // ===== State =====
-  const originalCourses = JSON.parse(JSON.stringify(semesterCourses));
+  const originalCourses = cloneCourses(semesterCourses);
 
-  function calcCurrentCgpa() {
-    const validCourses = originalCourses.filter(
-      (c) =>
-        c.grade &&
-        gradeMap[c.grade] !== undefined &&
-        gradeMap[c.grade] !== null &&
-        c.credits > 0
-    );
-    const coursesByCode = {};
-    validCourses.forEach((course) => {
-      if (!coursesByCode[course.code]) coursesByCode[course.code] = [];
-      coursesByCode[course.code].push(course);
-    });
-    const bestGradeCourses = [];
-    Object.values(coursesByCode).forEach((courses) => {
-      courses.sort((a, b) => (gradeMap[b.grade] || 0) - (gradeMap[a.grade] || 0));
-      bestGradeCourses.push(courses[0]);
-    });
-    const totalPoints = bestGradeCourses.reduce(
-      (sum, c) => sum + (gradeMap[c.grade] || 0) * c.credits, 0
-    );
-    const totalCredits = bestGradeCourses.reduce((sum, c) => sum + c.credits, 0);
-    return totalCredits ? (totalPoints / totalCredits).toFixed(2) : "—";
-  }
-
-  const currentCGPAValue = calcCurrentCgpa();
-
-  function calcWhatIfCgpa(courses) {
-    const validCourses = courses.filter(
-      (c) =>
-        c.grade &&
-        gradeMap[c.grade] !== undefined &&
-        gradeMap[c.grade] !== null &&
-        c.credits > 0
-    );
-    const coursesByCode = {};
-    validCourses.forEach((course) => {
-      if (!coursesByCode[course.code]) coursesByCode[course.code] = [];
-      coursesByCode[course.code].push(course);
-    });
-    const bestGradeCourses = [];
-    Object.values(coursesByCode).forEach((courses) => {
-      courses.sort((a, b) => (gradeMap[b.grade] || 0) - (gradeMap[a.grade] || 0));
-      bestGradeCourses.push(courses[0]);
-    });
-    const totalPoints = bestGradeCourses.reduce(
-      (sum, c) => sum + (gradeMap[c.grade] || 0) * c.credits, 0
-    );
-    const totalCredits = bestGradeCourses.reduce((sum, c) => sum + c.credits, 0);
-    return totalCredits ? (totalPoints / totalCredits).toFixed(2) : "—";
-  }
+  const currentCGPAValue = calculateCgpa(originalCourses);
 
   function renderInputs(courses) {
     const container = document.getElementById("course-inputs-container");
@@ -429,7 +354,7 @@ export function runLegacy() {
           <select data-idx="${i}" data-code="${c.code}" class="grade-select form-control"
                   style="width: 70px; ${isGradeChanged ? "background-color: #fff3cd; font-weight: bold;" : ""}">
             <option value="">—</option>
-            ${Object.keys(gradeMap)
+            ${Object.keys(GRADE_POINTS)
               .map((g) => `<option ${c.grade === g ? "selected" : ""}>${g}</option>`)
               .join("")}
           </select>
@@ -505,7 +430,7 @@ export function runLegacy() {
   });
 
   document.getElementById("reset-grades").addEventListener("click", () => {
-    semesterCourses = JSON.parse(JSON.stringify(originalCourses));
+    semesterCourses = cloneCourses(originalCourses);
     renderInputs(semesterCourses);
     document.getElementById("whatif-result").innerText = currentCGPAValue;
     document.getElementById("whatif-result").style.color = "#4285f4";
@@ -555,7 +480,7 @@ export function runLegacy() {
               <label for="new-course-grade">Grade*</label>
               <select class="form-control" id="new-course-grade" required>
                 <option value="">Select Grade</option>
-                ${Object.keys(gradeMap)
+                ${Object.keys(GRADE_POINTS)
                   .map((g) => `<option value="${g}">${g}</option>`)
                   .join("")}
               </select>
@@ -715,7 +640,7 @@ export function runLegacy() {
     }));
 
     const currentCGPA = parseFloat(currentCGPAValue);
-    const whatIfCGPA = parseFloat(calcWhatIfCgpa(current));
+    const whatIfCGPA = parseFloat(calculateCgpa(current));
     const resultElement = document.getElementById("whatif-result");
 
     if (whatIfCGPA > currentCGPA) {
@@ -740,16 +665,6 @@ export function runLegacy() {
   let creditsData = null;
   let facultyData = null;
 
-  const GRADE_ORDER = ["A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "F", "W", "I", "X"];
-  const GRADE_COLORS = {
-    A: "#28a745", "A-": "#5cb85c",
-    "B+": "#2780e3", B: "#4a90e2", "B-": "#7fb3e6",
-    "C+": "#f0ad4e", C: "#ec971f", "C-": "#d58512",
-    "D+": "#ff9800", D: "#f57c00",
-    F: "#d9534f",
-    W: "#95a5a6", I: "#7f8c8d", X: "#bdc3c7",
-  };
-
   const CHART_TITLES = {
     both: "CGPA & Semester GPA Progression",
     cgpa: "CGPA Progression by Semester",
@@ -759,197 +674,6 @@ export function runLegacy() {
     heatmap: "Grade Heatmap",
     faculty: "Average Grade per Faculty",
   };
-
-  function calculateGradeDistribution(courses) {
-    const counts = {};
-    courses.forEach((c) => {
-      if (c.grade && gradeMap[c.grade] !== undefined) {
-        counts[c.grade] = (counts[c.grade] || 0) + 1;
-      }
-    });
-    const grades = [];
-    const data = [];
-    const colors = [];
-    GRADE_ORDER.forEach((g) => {
-      if (counts[g]) {
-        grades.push(g);
-        data.push(counts[g]);
-        colors.push(GRADE_COLORS[g]);
-      }
-    });
-    return { grades, data, colors };
-  }
-
-  function fillSemesterYear(courses) {
-    const copy = JSON.parse(JSON.stringify(courses));
-    copy.forEach((c, i) => {
-      if (i > 0) {
-        if (!c.semester) c.semester = copy[i - 1].semester;
-        if (!c.year) c.year = copy[i - 1].year;
-      }
-    });
-    return copy;
-  }
-
-  function sortSemesterKeys(keys) {
-    return keys.slice().sort((a, b) => {
-      const [sa, ya] = a.split(" ");
-      const [sb, yb] = b.split(" ");
-      const yd = parseInt(ya) - parseInt(yb);
-      if (yd !== 0) return yd;
-      return getSemesterOrder(sa) - getSemesterOrder(sb);
-    });
-  }
-
-  function calculateCreditsPerSemester(courses) {
-    const filled = fillSemesterYear(courses);
-    const groups = {};
-    filled.forEach((c) => {
-      if (!c.semester || !c.year) return;
-      if (!c.credits || c.credits <= 0) return;
-      const key = `${c.semester} ${c.year}`;
-      groups[key] = (groups[key] || 0) + c.credits;
-    });
-    const semesters = sortSemesterKeys(Object.keys(groups));
-    return {
-      semesters,
-      credits: semesters.map((k) => +groups[k].toFixed(1)),
-    };
-  }
-
-  function calculateFacultyStats(courses) {
-    const stats = {};
-    courses.forEach((c) => {
-      if (!c.facultyName || !c.facultyName.trim()) return;
-      const gp = gradeMap[c.grade];
-      if (gp === undefined || gp === null) return; // skip W/I/X & missing
-      if (!c.credits || c.credits <= 0) return;
-
-      const name = c.facultyName.trim();
-      if (!stats[name]) stats[name] = { totalPoints: 0, totalCredits: 0, count: 0, courses: [] };
-      stats[name].totalPoints += gp * c.credits;
-      stats[name].totalCredits += c.credits;
-      stats[name].count += 1;
-      stats[name].courses.push(`${c.code} (${c.grade})`);
-    });
-
-    return Object.entries(stats)
-      .map(([name, s]) => ({
-        name,
-        avg: s.totalCredits > 0 ? +(s.totalPoints / s.totalCredits).toFixed(2) : 0,
-        count: s.count,
-        courses: s.courses,
-      }))
-      .sort((a, b) => b.avg - a.avg);
-  }
-
-  function calculateSemesterCGPA(courses) {
-    const coursesCopy = JSON.parse(JSON.stringify(courses));
-    coursesCopy.forEach((course, index) => {
-      if (index > 0) {
-        const prevCourse = coursesCopy[index - 1];
-        if (!course.semester) course.semester = prevCourse.semester;
-        if (!course.year) course.year = prevCourse.year;
-      }
-    });
-
-    const semesterGroups = {};
-    const semesterKeys = new Set();
-
-    coursesCopy.forEach((course) => {
-      const gradePoint = gradeMap[course.grade];
-      if (!course.grade || gradePoint === undefined || gradePoint === null) return;
-      const key =
-        course.semester && course.year
-          ? `${course.semester} ${course.year}`
-          : "Unknown";
-      if (!semesterGroups[key]) semesterGroups[key] = [];
-      semesterGroups[key].push(course);
-      semesterKeys.add(key);
-    });
-
-    const semesterOrder = Array.from(semesterKeys)
-      .filter((key) => key !== "Unknown")
-      .sort((a, b) => {
-        const [semesterA, yearA] = a.split(" ");
-        const [semesterB, yearB] = b.split(" ");
-        const yearDiff = parseInt(yearA) - parseInt(yearB);
-        if (yearDiff !== 0) return yearDiff;
-        return getSemesterOrder(semesterA) - getSemesterOrder(semesterB);
-      });
-    if (semesterKeys.has("Unknown")) semesterOrder.push("Unknown");
-
-    const semesters = [];
-    const cgpaValues = [];
-    const totalCredits = [];
-    const courseCounts = [];
-    const semesterCredits = [];
-    const semesterGPAs = [];
-
-    let bestGradesByCourseCode = {};
-
-    semesterOrder.forEach((semesterKey) => {
-      const semCourses = semesterGroups[semesterKey];
-      let semesterTotalCredits = 0;
-      let semesterTotalPoints = 0;
-      const semesterBestGrades = {};
-
-      semCourses.forEach((course) => {
-        if (
-          course.grade &&
-          gradeMap[course.grade] !== undefined &&
-          gradeMap[course.grade] !== null &&
-          course.credits > 0
-        ) {
-          const coursePoints = gradeMap[course.grade] * course.credits;
-          semesterTotalPoints += coursePoints;
-          semesterTotalCredits += course.credits;
-
-          const code = course.code;
-          if (
-            !semesterBestGrades[code] ||
-            gradeMap[course.grade] > gradeMap[semesterBestGrades[code].grade]
-          ) {
-            semesterBestGrades[code] = course;
-          }
-          if (
-            !bestGradesByCourseCode[code] ||
-            gradeMap[course.grade] > gradeMap[bestGradesByCourseCode[code].grade]
-          ) {
-            bestGradesByCourseCode[code] = course;
-          }
-        }
-      });
-
-      let cumulativePoints = 0;
-      let cumulativeCredits = 0;
-      Object.values(bestGradesByCourseCode).forEach((course) => {
-        cumulativePoints += gradeMap[course.grade] * course.credits;
-        cumulativeCredits += course.credits;
-      });
-
-      const semesterGPA =
-        semesterTotalCredits > 0 ? semesterTotalPoints / semesterTotalCredits : 0;
-      const cgpa =
-        cumulativeCredits > 0 ? cumulativePoints / cumulativeCredits : 0;
-
-      semesters.push(semesterKey);
-      cgpaValues.push(parseFloat(cgpa.toFixed(2)));
-      totalCredits.push(cumulativeCredits);
-      semesterCredits.push(semesterTotalCredits);
-      courseCounts.push(semCourses.length);
-      semesterGPAs.push(parseFloat(semesterGPA.toFixed(2)));
-    });
-
-    return {
-      semesters,
-      cgpaValues,
-      totalCredits,
-      courseCounts,
-      semesterCredits,
-      semesterGPAs,
-    };
-  }
 
   function buildChartConfig(data) {
     const cgpaDataset = {
@@ -1185,7 +909,7 @@ export function runLegacy() {
   }
 
   function renderHeatmap(courses, container) {
-    const filled = fillSemesterYear(courses);
+    const filled = fillMissingSemesters(courses);
     const groups = {};
     filled.forEach((c) => {
       if (!c.semester || !c.year) return;
@@ -1400,7 +1124,7 @@ export function runLegacy() {
         </div>
       `;
     } else if (mode === "heatmap") {
-      const filled = fillSemesterYear(originalCourses);
+      const filled = fillMissingSemesters(originalCourses);
       const semKeys = new Set();
       let totalCourses = 0, totalCr = 0;
       filled.forEach((c) => {
@@ -1443,9 +1167,9 @@ export function runLegacy() {
   }
 
   function initializeChart() {
-    chartData = calculateSemesterCGPA(originalCourses);
+    chartData = calculateSemesterTrend(originalCourses);
     gradeDistData = calculateGradeDistribution(originalCourses);
-    creditsData = calculateCreditsPerSemester(originalCourses);
+    creditsData = calculateCreditLoad(originalCourses);
     facultyData = calculateFacultyStats(originalCourses);
     if (
       chartData.semesters.length === 0 &&

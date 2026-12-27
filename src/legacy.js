@@ -2,116 +2,23 @@ import Chart from "chart.js/auto";
 import { cloneCourses } from "./core/courses";
 import { calculateCgpa, calculateSemesterTrend } from "./core/gpa";
 import { GRADE_COLORS, GRADE_POINTS } from "./core/grades";
-import {
-  fillMissingSemesters,
-  sortCourses,
-  sortSemesterKeys,
-} from "./core/semesters";
+import { fillMissingSemesters, sortSemesterKeys } from "./core/semesters";
 import {
   calculateCreditLoad,
   calculateFacultyStats,
   calculateGradeDistribution,
 } from "./core/stats";
+import { parseSemesterCourses } from "./rds/parser";
 export function runLegacy() {
 (() => {
   if (document.getElementById("whatif-panel")) return;
 
-  // ===== Parser (header-based — robust to extra summary tables) =====
   const root = document.querySelector(".hist-grades");
   if (!root) {
     console.warn("[NSU RDS Buddy] .hist-grades container not found.");
     return;
   }
-  const allTables = Array.from(root.querySelectorAll("table"));
-
-  function getHeaders(table) {
-    if (!table) return [];
-    return Array.from(table.querySelectorAll("thead th")).map((th) =>
-      th.textContent.trim().toLowerCase()
-    );
-  }
-  function findTable(predicate) {
-    return allTables.find(predicate);
-  }
-
-  const summaryTable = findTable((t) => {
-    const h = getHeaders(t);
-    return h.includes("student name") && h.includes("cgpa");
-  });
-  const semesterTable = findTable((t) => {
-    const h = getHeaders(t);
-    return h.includes("semester name") && h.includes("course code") && h.some((x) => x.includes("cr.count"));
-  });
-  const waiverTable = findTable((t) => {
-    if (t === summaryTable || t === semesterTable) return false;
-    const h = getHeaders(t);
-    return h.includes("course code") && h.includes("course grade") && h.length === 4;
-  });
-  const transferTable = findTable((t) => {
-    if (t === summaryTable || t === semesterTable || t === waiverTable) return false;
-    const h = getHeaders(t);
-    return h.includes("course code") && h.includes("course title") && h.length === 3;
-  });
-
-  function parseTable(table, mapRowFn) {
-    if (!table) return [];
-    return Array.from(table.querySelectorAll("tbody tr"))
-      .filter(
-        (row) =>
-          !row.classList.contains("divider-td") &&
-          !row.classList.contains("summary-row")
-      )
-      .map((row) => {
-        try {
-          return mapRowFn(row);
-        } catch (error) {
-          console.warn("Skipping malformed table row:", error, row);
-          return null;
-        }
-      })
-      .filter((item) => item !== null);
-  }
-
-  const waiverCourses = parseTable(waiverTable, (row) => {
-    const cols = row.querySelectorAll("td");
-    if (cols.length < 4) return null;
-    return {
-      code: cols[0].textContent.trim(),
-      credits: parseFloat(cols[1].textContent),
-      title: cols[2].textContent.trim(),
-      grade: cols[3].textContent.trim() || null,
-    };
-  });
-
-  const transferCourses = parseTable(transferTable, (row) => {
-    const cols = row.querySelectorAll("td");
-    if (cols.length < 3) return null;
-    return {
-      code: cols[0].textContent.trim(),
-      credits: parseFloat(cols[1].textContent),
-      title: cols[2].textContent.trim(),
-    };
-  });
-
-  let semesterCourses = parseTable(semesterTable, (row) => {
-    const cols = row.querySelectorAll("td");
-    if (cols.length < 11) return null;
-    return {
-      semester: cols[0].textContent.trim() || null,
-      year: cols[1].textContent.trim() || null,
-      code: cols[2].textContent.trim(),
-      section: cols[3].textContent.trim(),
-      facultyCode: cols[4].textContent.trim(),
-      facultyName: cols[5].textContent.trim(),
-      credits: parseFloat(cols[6].textContent),
-      title: cols[7].textContent.trim(),
-      grade: cols[8].textContent.trim() || null,
-      crCount: parseFloat(cols[9].textContent),
-      crPassed: parseFloat(cols[10].textContent),
-    };
-  });
-
-  semesterCourses = sortCourses(fillMissingSemesters(semesterCourses));
+  let semesterCourses = parseSemesterCourses(root);
 
   if (semesterCourses.length === 0) {
     console.warn("[NSU RDS Buddy] No semester courses parsed; nothing to render.");

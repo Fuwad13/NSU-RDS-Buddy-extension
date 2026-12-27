@@ -1,3 +1,5 @@
+import Chart from "chart.js/auto";
+export function runLegacy() {
 (() => {
   if (document.getElementById("whatif-panel")) return;
 
@@ -1486,3 +1488,4 @@
     setTimeout(() => attemptChartInitialization(), 1000);
   });
 })();
+}

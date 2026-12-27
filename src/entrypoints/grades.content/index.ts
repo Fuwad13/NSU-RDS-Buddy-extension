@@ -1,6 +1,6 @@
 import { defineContentScript } from "wxt/utils/define-content-script";
+import { createInsightsPanel, mountInsights } from "../../features/insights";
 import { createWhatIfPanel, mountWhatIf } from "../../features/what-if";
-import { insertChartPanel, runLegacyCharts } from "../../legacy.js";
 import { parseSemesterCourses } from "../../rds/parser";
 
 export default defineContentScript({
@@ -31,9 +31,9 @@ export default defineContentScript({
 
     const whatIfPanel = createWhatIfPanel();
     container.appendChild(whatIfPanel);
-    insertChartPanel(whatIfPanel);
+    whatIfPanel.after(createInsightsPanel());
 
     mountWhatIf(courses);
-    runLegacyCharts(courses);
+    mountInsights(courses);
   },
 });
